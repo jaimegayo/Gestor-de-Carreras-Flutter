@@ -35,7 +35,6 @@ class _RegistrarTiempoScreenState extends State<RegistrarTiempoScreen> {
   // UI state
   bool _cargando = true;
   final Map<int, TextEditingController> _tiempoCtrl = {};
-  final Map<int, TextEditingController> _posicionCtrl = {};
 
   @override
   void initState() {
@@ -45,22 +44,20 @@ class _RegistrarTiempoScreenState extends State<RegistrarTiempoScreen> {
 
   /// Carga la lista de eventos y los corredores presentes.
   Future<void> _cargarDatos() async {
-    final eventosRaw = await _db.getEventos(); // List<Evento>
-    final presentesRaw = await _db.getPresentCorredores(); // List<Map<String,dynamic>>
-    final presentes = presentesRaw
-        .map((map) => Corredor.fromMap(map))
-        .toList(growable: false);
-
-    // inicializamos los controladores
+    final eventosRaw = await _db.getEventos();               
+    final presentes = await _db.getPresentCorredoresList(); 
+    
     for (final c in presentes) {
       _tiempoCtrl[c.id!] = TextEditingController();
-      _posicionCtrl[c.id!] = TextEditingController();
     }
-
+    
     setState(() {
       _eventos = eventosRaw;
-      if (_eventos.isNotEmpty) _eventoSeleccionado = _eventos.first;
       _corredoresPresentes = presentes;
+      // Forzamos la selección de la primera carrera si el estado estaba vacío
+      if (_eventos.isNotEmpty && _eventoSeleccionado == null) {
+        _eventoSeleccionado = _eventos.first;
+      }
       _cargando = false;
     });
   }
@@ -130,7 +127,6 @@ class _RegistrarTiempoScreenState extends State<RegistrarTiempoScreen> {
   @override
   void dispose() {
     for (final c in _tiempoCtrl.values) c.dispose();
-    for (final c in _posicionCtrl.values) c.dispose();
     super.dispose();
   }
 
@@ -244,34 +240,6 @@ class _RegistrarTiempoScreenState extends State<RegistrarTiempoScreen> {
                                                   InputDecoration(
                                                 hintText: 'Tiempo (ms)',
                                                 labelText: 'Tiempo (ms)',
-                                                labelStyle: GoogleFonts.outfit(),
-                                                filled: true,
-                                                fillColor: Colors
-                                                    .white
-                                                    .withOpacity(0.1),
-                                                border: OutlineInputBorder(
-                                                  borderRadius:
-                                                      BorderRadius.circular(8.r),
-                                                  borderSide: BorderSide.none,
-                                                ),
-                                              ),
-                                              style: GoogleFonts.outfit(
-                                                  fontSize: 14.sp),
-                                            ),
-                                          ),
-                                          SizedBox(width: 8.w),
-                                          // Campo posición
-                                          SizedBox(
-                                            width: 70.w,
-                                            child: TextField(
-                                              controller:
-                                                  _posicionCtrl[corredor.id!],
-                                              keyboardType:
-                                                  TextInputType.number,
-                                              decoration:
-                                                  InputDecoration(
-                                                hintText: 'Pos',
-                                                labelText: 'Pos',
                                                 labelStyle: GoogleFonts.outfit(),
                                                 filled: true,
                                                 fillColor: Colors

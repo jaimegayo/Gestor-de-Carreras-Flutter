@@ -153,6 +153,12 @@ class DatabaseHelper {
     return await db.query('corredores', where: 'esta_presente = ?', whereArgs: [1]);
   }
 
+  /// Conveniencia: devuelve la lista de corredores presentes como objetos `Corredor`
+  Future<List<Corredor>> getPresentCorredoresList() async {
+    final maps = await getPresentCorredores();
+    return maps.map((map) => Corredor.fromMap(map)).toList();
+  }
+
   Future<int> insertEvento(Evento evento) async {
     final db = await database;
     return await db.insert('eventos', evento.toMap());
