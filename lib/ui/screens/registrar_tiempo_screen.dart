@@ -108,7 +108,7 @@ class _RegistrarTiempoScreenState extends State<RegistrarTiempoScreen> {
 
       // ---- creación del objeto Resultado (cumple la firma del helper) ----
       final resultado = Resultado(
-        carreraId: _eventoSeleccionado!.id!,
+        eventoId: _eventoSeleccionado!.id!,
         corredorId: corredor.id!,
         tiempoMs: tiempoMs,
         posicion: posicion,
