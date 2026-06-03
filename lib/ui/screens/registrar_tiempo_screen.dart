@@ -65,8 +65,6 @@ class _RegistrarTiempoScreenState extends State<RegistrarTiempoScreen> {
     });
   }
 
-  /// Inserta en la BD un objeto `Resultado` por cada corredor que haya
-  /// introducido un tiempo válido.
   Future<void> _guardarResultados() async {
     if (_eventoSeleccionado == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -75,16 +73,15 @@ class _RegistrarTiempoScreenState extends State<RegistrarTiempoScreen> {
       return;
     }
 
+    // Recolectar los resultados válidos
+    final List<Map<String, dynamic>> entries = [];
     for (final corredor in _corredoresPresentes) {
       final txtTiempo = _tiempoCtrl[corredor.id!]!.text.trim();
-      final txtPos = _posicionCtrl[corredor.id!]!.text.trim();
+      if (txtTiempo.isEmpty) continue; // Permitir omitir corredores
 
-      if (txtTiempo.isEmpty) continue; // se permite omitir corredores
-
-      // ---- validación de tiempo ----
+      // Validación y parseo del tiempo
       int? tiempoMs = int.tryParse(txtTiempo);
       if (tiempoMs == null) {
-        // intentar parsear formato mm:ss.SS
         final partes = txtTiempo.split(':');
         if (partes.length == 2) {
           final mins = int.tryParse(partes[0]) ?? 0;
@@ -96,24 +93,31 @@ class _RegistrarTiempoScreenState extends State<RegistrarTiempoScreen> {
           tiempoMs = mins * 60000 + secs * 1000 + ms;
         }
       }
-
       if (tiempoMs == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Tiempo inválido para ${corredor.nombre}')),
         );
         return;
       }
+      entries.add({
+        'corredor': corredor,
+        'tiempoMs': tiempoMs,
+      });
+    }
 
-      final posicion = int.tryParse(txtPos) ?? 0;
+    // Ordenar por tiempo ascendente y asignar puestos automáticamente
+    entries.sort((a, b) => a['tiempoMs'].compareTo(b['tiempoMs']));
+    for (int i = 0; i < entries.length; i++) {
+      final corredor = entries[i]['corredor'] as Corredor;
+      final tiempoMs = entries[i]['tiempoMs'] as int;
+      final posicion = i + 1; // 1.º puesto al más rápido
 
-      // ---- creación del objeto Resultado (cumple la firma del helper) ----
       final resultado = Resultado(
         eventoId: _eventoSeleccionado!.id!,
         corredorId: corredor.id!,
         tiempoMs: tiempoMs,
         posicion: posicion,
       );
-
       await _db.insertResultado(resultado);
     }
 
