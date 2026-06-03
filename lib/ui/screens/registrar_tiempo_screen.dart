@@ -153,27 +153,31 @@ class _RegistrarTiempoScreenState extends State<RegistrarTiempoScreen> {
                   // Dropdown de eventos (carreras)
                   // -----------------------------------------------------------------
                   DropdownButtonFormField<Evento>(
-                    decoration: InputDecoration(
-                      labelText: 'Seleccionar Carrera',
-                      labelStyle: GoogleFonts.outfit(),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12.r),
-                      ),
-                      filled: true,
-                      fillColor: Colors.white.withOpacity(0.3),
-                    ),
-                    items: _eventos.map((e) {
-                      return DropdownMenuItem<Evento>(
-                        value: e,
-                        child: Text(
-                          e.nombre,
-                          style: GoogleFonts.outfit(),
-                        ),
-                      );
-                    }).toList(),
-                    value: _eventoSeleccionado,
-                    onChanged: (e) => setState(() => _eventoSeleccionado = e),
-                  ),
+DropdownButtonFormField<Evento>(
+  decoration: InputDecoration(
+    labelText: 'Seleccionar Carrera',
+    labelStyle: GoogleFonts.outfit(color: Theme.of(context).colorScheme.onSurface),
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12.r),
+    ),
+    filled: true,
+    fillColor: Theme.of(context).colorScheme.surfaceVariant.withOpacity(0.3),
+  ),
+  iconEnabledColor: Theme.of(context).colorScheme.onSurface,
+  style: GoogleFonts.outfit(color: Theme.of(context).colorScheme.onSurface, fontSize: 16.sp),
+  items: _eventos.map((e) {
+    return DropdownMenuItem<Evento>(
+      value: e,
+      child: Text(
+        e.nombre,
+        style: GoogleFonts.outfit(color: Theme.of(context).colorScheme.onSurface),
+      ),
+    );
+  }).toList(),
+  value: _eventoSeleccionado,
+  onChanged: (Evento? e) => setState(() => _eventoSeleccionado = e),
+),
+),
                   SizedBox(height: 20.h),
 
                   // -----------------------------------------------------------------
