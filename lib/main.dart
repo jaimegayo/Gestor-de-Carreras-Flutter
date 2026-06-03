@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'ui/screens/registro_corredor_screen.dart';
 import 'ui/screens/resultados_screen.dart';
 import 'ui/screens/ranking_screen.dart';
+import 'ui/screens/registrar_tiempo_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -90,14 +91,23 @@ class HomePage extends StatelessWidget {
                 ),
               ),
               SizedBox(height: 15.h),
-              _MenuButton(
-                label: 'Podium del Campeonato',
-                icon: Icons.emoji_events,
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => const RankingScreen()),
+                _MenuButton(
+                  label: 'Podium del Campeonato',
+                  icon: Icons.emoji_events,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => const RankingScreen()),
+                  ),
                 ),
-              ),
+                // New button for registering race results
+                _MenuButton(
+                  label: 'Registrar Resultado',
+                  icon: Icons.timer,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const RegistrarTiempoScreen()),
+                  ),
+                ),
             ],
           ),
         ),

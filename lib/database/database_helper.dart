@@ -147,7 +147,11 @@ class DatabaseHelper {
     ''');
   }
 
-  // --- MÉTODOS PARA EVENTOS ---
+  /// Obtiene corredores que están presentes (esta_presente == 1)
+  Future<List<Map<String, dynamic>>> getPresentCorredores() async {
+    final db = await database;
+    return await db.query('corredores', where: 'esta_presente = ?', whereArgs: [1]);
+  }
 
   Future<int> insertEvento(Evento evento) async {
     final db = await database;
