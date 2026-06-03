@@ -1,7 +1,8 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:go_router/go_router.dart'; // optional for navigation
 
 import '../../database/database_helper.dart';
 import '../../models/evento.dart';
@@ -9,132 +10,315 @@ import '../../models/corredor.dart';
 import '../../models/resultado.dart';
 import '../../logic/time_utils.dart';
 
+/// Pantalla premium para registrar los tiempos de una carrera.
+///
+/// - Se selecciona la carrera (evento) mediante un `DropdownButtonFormField`.
+/// - Se listan los corredores que tienen `esta_presente == 1`.
+/// - Para cada corredor se introducen **tiempo en ms** y **posición**.
+/// - Al pulsar **Guardar** se crean objetos `Resultado` y se insertan en la
+///   base de datos mediante `DatabaseHelper.insertResultado`.
 class RegistrarTiempoScreen extends StatefulWidget {
-  const RegistrarTiempoScreen({Key? key}) : super(key: key);
+  const RegistrarTiempoScreen({super.key});
 
   @override
   State<RegistrarTiempoScreen> createState() => _RegistrarTiempoScreenState();
 }
 
 class _RegistrarTiempoScreenState extends State<RegistrarTiempoScreen> {
-  final DatabaseHelper _dbHelper = DatabaseHelper();
+  final DatabaseHelper _db = DatabaseHelper();
+
+  // Datos cargados de la BD
   List<Evento> _eventos = [];
   Evento? _eventoSeleccionado;
-  List<Corredor> _presentes = [];
-  final Map<int, String> _tiemposInput = {};
-  bool _loading = true;
+  List<Corredor> _corredoresPresentes = [];
+
+  // UI state
+  bool _cargando = true;
+  final Map<int, TextEditingController> _tiempoCtrl = {};
+  final Map<int, TextEditingController> _posicionCtrl = {};
 
   @override
   void initState() {
     super.initState();
-    _loadData();
+    _cargarDatos();
   }
 
-  Future<void> _loadData() async {
-    final eventosRaw = await _dbHelper.getEventos();
-    final presentesRaw = await _dbHelper.getPresentCorredores();
+  /// Carga la lista de eventos y los corredores presentes.
+  Future<void> _cargarDatos() async {
+    final eventosRaw = await _db.getEventos(); // List<Evento>
+    final presentesRaw = await _db.getPresentCorredores(); // List<Map<String,dynamic>>
+    final presentes = presentesRaw
+        .map((map) => Corredor.fromMap(map))
+        .toList(growable: false);
+
+    // inicializamos los controladores
+    for (final c in presentes) {
+      _tiempoCtrl[c.id!] = TextEditingController();
+      _posicionCtrl[c.id!] = TextEditingController();
+    }
+
     setState(() {
       _eventos = eventosRaw;
-      _presentes = presentesRaw.map((map) => Corredor.fromMap(map)).toList();
-      _loading = false;
+      if (_eventos.isNotEmpty) _eventoSeleccionado = _eventos.first;
+      _corredoresPresentes = presentes;
+      _cargando = false;
     });
   }
 
-  Future<void> _saveResultados() async {
+  /// Inserta en la BD un objeto `Resultado` por cada corredor que haya
+  /// introducido un tiempo válido.
+  Future<void> _guardarResultados() async {
     if (_eventoSeleccionado == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Seleccione una carrera')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Selecciona una carrera primero')),
+      );
       return;
     }
-    // Validate inputs
-    for (var corredor in _presentes) {
-      final txt = _tiemposInput[corador.id];
-      if (txt == null || txt.isEmpty) continue; // skip if no time entered
-      int? ms = int.tryParse(txt);
-      if (ms == null) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Tiempo inválido para ${corador.nombre}')));
+
+    for (final corredor in _corredoresPresentes) {
+      final txtTiempo = _tiempoCtrl[corredor.id!]!.text.trim();
+      final txtPos = _posicionCtrl[corredor.id!]!.text.trim();
+
+      if (txtTiempo.isEmpty) continue; // se permite omitir corredores
+
+      // ---- validación de tiempo ----
+      int? tiempoMs = int.tryParse(txtTiempo);
+      if (tiempoMs == null) {
+        // intentar parsear formato mm:ss.SS
+        final partes = txtTiempo.split(':');
+        if (partes.length == 2) {
+          final mins = int.tryParse(partes[0]) ?? 0;
+          final secParts = partes[1].split('.');
+          final secs = int.tryParse(secParts[0]) ?? 0;
+          final ms = secParts.length > 1
+              ? int.tryParse(secParts[1].padRight(3, '0')) ?? 0
+              : 0;
+          tiempoMs = mins * 60000 + secs * 1000 + ms;
+        }
+      }
+
+      if (tiempoMs == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Tiempo inválido para ${corredor.nombre}')),
+        );
         return;
       }
+
+      final posicion = int.tryParse(txtPos) ?? 0;
+
+      // ---- creación del objeto Resultado (cumple la firma del helper) ----
       final resultado = Resultado(
         carreraId: _eventoSeleccionado!.id!,
-        corredorId: corador.id!,
-        tiempoMs: ms,
-        posicion: 0, // placeholder, will be set later by event processing
+        corredorId: corredor.id!,
+        tiempoMs: tiempoMs,
+        posicion: posicion,
       );
-      await _dbHelper.insertResultado(resultado);
+
+      await _db.insertResultado(resultado);
     }
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Resultados guardados')));
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Resultados guardados')),
+    );
     Navigator.of(context).pop();
+  }
+
+  @override
+  void dispose() {
+    for (final c in _tiempoCtrl.values) c.dispose();
+    for (final c in _posicionCtrl.values) c.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Registrar Resultados', style: GoogleFonts.outfit(fontWeight: FontWeight.bold)),
+        title: Text(
+          'Registrar Resultado',
+          style: GoogleFonts.outfit(fontWeight: FontWeight.bold),
+        ),
         centerTitle: true,
         backgroundColor: Colors.transparent,
         elevation: 0,
       ),
-      body: _loading
+      body: _cargando
           ? const Center(child: CircularProgressIndicator())
           : Padding(
               padding: EdgeInsets.all(16.w),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Dropdown for events
+                  // -----------------------------------------------------------------
+                  // Dropdown de eventos (carreras)
+                  // -----------------------------------------------------------------
                   DropdownButtonFormField<Evento>(
                     decoration: InputDecoration(
                       labelText: 'Seleccionar Carrera',
                       labelStyle: GoogleFonts.outfit(),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12.r)),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12.r),
+                      ),
+                      filled: true,
+                      fillColor: Colors.white.withOpacity(0.3),
                     ),
-                    items: _eventos
-                        .map((e) => DropdownMenuItem(value: e, child: Text(e.nombre, style: GoogleFonts.outfit()))
-                        .toList(),
+                    items: _eventos.map((e) {
+                      return DropdownMenuItem<Evento>(
+                        value: e,
+                        child: Text(
+                          e.nombre,
+                          style: GoogleFonts.outfit(),
+                        ),
+                      );
+                    }).toList(),
                     value: _eventoSeleccionado,
                     onChanged: (e) => setState(() => _eventoSeleccionado = e),
                   ),
                   SizedBox(height: 20.h),
+
+                  // -----------------------------------------------------------------
+                  // Lista de corredores presentes
+                  // -----------------------------------------------------------------
                   Expanded(
                     child: ListView.builder(
-                      itemCount: _presentes.length,
+                      itemCount: _corredoresPresentes.length,
                       itemBuilder: (context, index) {
-                        final c = _presentes[index];
-                        return Card(
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
-                          elevation: 4,
+                        final corredor = _corredoresPresentes[index];
+                        return Container(
                           margin: EdgeInsets.symmetric(vertical: 8.h),
-                          child: ListTile(
-                            leading: CircleAvatar(
-                              backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-                              child: Text('${c.dorsal ?? index + 1}', style: GoogleFonts.outfit(color: Colors.white)),
-                            ),
-                            title: Text('${c.nombre} ${c.apellido}', style: GoogleFonts.outfit(fontWeight: FontWeight.w600)),
-                            subtitle: TextField(
-                              keyboardType: TextInputType.number,
-                              decoration: InputDecoration(
-                                hintText: 'Tiempo (ms)',
-                                labelText: 'Tiempo (ms)',
-                                labelStyle: GoogleFonts.outfit(),
+                          padding: EdgeInsets.all(12.w),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.2),
+                            borderRadius: BorderRadius.circular(15.r),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.05),
+                                blurRadius: 8,
+                                offset: const Offset(0, 4),
                               ),
-                              onChanged: (val) => _tiemposInput[c.id!] = val,
+                            ],
+                          ),
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                            child: Row(
+                              children: [
+                                CircleAvatar(
+                                  backgroundColor:
+                                      Theme.of(context).colorScheme.primary,
+                                  child: Text(
+                                    corredor.nombre[0],
+                                    style: GoogleFonts.outfit(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                                SizedBox(width: 12.w),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${corredor.nombre} ${corredor.apellido}',
+                                        style: GoogleFonts.outfit(
+                                          fontSize: 16.sp,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      SizedBox(height: 6.h),
+                                      Row(
+                                        children: [
+                                          // Campo tiempo
+                                          Expanded(
+                                            child: TextField(
+                                              controller:
+                                                  _tiempoCtrl[corredor.id!],
+                                              keyboardType:
+                                                  TextInputType.number,
+                                              decoration:
+                                                  InputDecoration(
+                                                hintText: 'Tiempo (ms)',
+                                                labelText: 'Tiempo (ms)',
+                                                labelStyle: GoogleFonts.outfit(),
+                                                filled: true,
+                                                fillColor: Colors
+                                                    .white
+                                                    .withOpacity(0.1),
+                                                border: OutlineInputBorder(
+                                                  borderRadius:
+                                                      BorderRadius.circular(8.r),
+                                                  borderSide: BorderSide.none,
+                                                ),
+                                              ),
+                                              style: GoogleFonts.outfit(
+                                                  fontSize: 14.sp),
+                                            ),
+                                          ),
+                                          SizedBox(width: 8.w),
+                                          // Campo posición
+                                          SizedBox(
+                                            width: 70.w,
+                                            child: TextField(
+                                              controller:
+                                                  _posicionCtrl[corredor.id!],
+                                              keyboardType:
+                                                  TextInputType.number,
+                                              decoration:
+                                                  InputDecoration(
+                                                hintText: 'Pos',
+                                                labelText: 'Pos',
+                                                labelStyle: GoogleFonts.outfit(),
+                                                filled: true,
+                                                fillColor: Colors
+                                                    .white
+                                                    .withOpacity(0.1),
+                                                border: OutlineInputBorder(
+                                                  borderRadius:
+                                                      BorderRadius.circular(8.r),
+                                                  borderSide: BorderSide.none,
+                                                ),
+                                              ),
+                                              style: GoogleFonts.outfit(
+                                                  fontSize: 14.sp),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         );
                       },
                     ),
                   ),
-                  SizedBox(height: 10.h),
+                  SizedBox(height: 12.h),
+
+                  // -----------------------------------------------------------------
+                  // Botón Guardar
+                  // -----------------------------------------------------------------
                   Center(
                     child: ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
-                        padding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 12.h),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 24.w, vertical: 12.h),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                        backgroundColor: Colors.indigo,
                       ),
-                      onPressed: _saveResultados,
+                      onPressed: _guardarResultados,
                       icon: const Icon(Icons.save),
-                      label: Text('Guardar', style: GoogleFonts.outfit(fontSize: 16.sp)),
+                      label: Text(
+                        'Guardar',
+                        style: GoogleFonts.outfit(
+                          fontSize: 16.sp,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
                   ),
                 ],
